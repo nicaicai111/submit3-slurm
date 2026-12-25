@@ -1,0 +1,15 @@
+# Copy this block into your local ~/.ssh/config before any matching Host *.
+# Replace HostName, User and IdentityFile there. Keep this example unchanged.
+Host submit3
+    HostName submit3.example.invalid
+    User YOUR_CLUSTER_USER
+    IdentityFile ~/.ssh/YOUR_PRIVATE_KEY
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    BatchMode yes
+    ForwardAgent no
+    ConnectTimeout 12
+    ServerAliveInterval 60
+    ServerAliveCountMax 3
+    ControlMaster no
+    ControlPath ~/.ssh/submit3-%C
