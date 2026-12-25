@@ -1,48 +1,31 @@
 ---
 name: submit3-slurm
-description: 通过本机 SSH 别名 submit3 连接 Slurm 登录节点，复用 SSH 主连接、查询本人作业、管理指定的 screen 会话。用于用户要求连接 submit3 或在该节点上操作 Slurm 的任务。
+description: 通过本机 SSH 别名 submit3 访问 Slurm 登录节点。用于测试连接、查询本人作业、传输文件或管理指定的 screen 会话。仅操作用户授权的目标。
 ---
 
-# 连接 submit3
+# submit3 连接技能 v2
 
-仅使用本机已配置的 `submit3`。不猜测主机名、用户名或密钥路径，不切换到其他登录节点或调度器。配置缺失时，引导用户按 [README](README.md) 在本地填写并核验。不要索取、保存或代填密码、私钥和验证码。
+通过本技能目录内的 `scripts/cluster.py` 操作。以下示例假定按 [README](README.md) 安装，其他安装位置以实际 SKILL.md 所在目录为准。仅使用本机配置的 `submit3`，禁止猜测登录信息、切换节点或代填密码。不要在公开日志中复述账号、主机、密钥路径或完整登录记录。
 
-## 检查并复用连接
-
-1. 首次使用或配置变化时，在本机运行以下命令。只在本地核对结果，不在答复或公开日志中复述账号、主机全名、密钥路径或套接字路径。
-
-   ```bash
-   ssh -G -T submit3 | awk '$1 ~ /^(hostname|user|port|identityfile|identitiesonly|batchmode|stricthostkeychecking|controlpath)$/'
-   ```
-
-   如果别名未配置、仍含示例值、主机密钥严格检查或批处理模式未开启，先停止并提示用户检查本机配置。确认控制套接字位于本人私有目录，按目标主机、端口和用户隔离。遇到主机密钥异常时请用户向管理员核实，保留原有记录。
-
-2. 先执行 `ssh -O check submit3`。主连接可用时直接复用。仅在确认主连接不存在时执行以下两条命令。若是权限、沙箱或套接字异常，先解决该问题，避免并行创建连接。
-
-   ```bash
-   ssh -fN -o ControlMaster=yes -o ControlPersist=yes submit3
-   ssh -O check submit3
-   ```
-
-3. 用 `ssh submit3 'hostname -f && id -un'` 核对实际节点和远端身份。若与本机配置不符且没有已确认的别名映射，停止后续操作。只要求测试连接时，到这里结束。
-
-区分本地网络或套接字权限、主机密钥校验、用户认证和远端命令错误。沙箱拒绝时只申请本次所需的权限。密钥认证失败时先检查本机配置和代理状态，必要时请用户在自己的终端完成认证。
-
-## 在已核对的节点上操作
-
-用户要求查询本人作业时，用远端登录 Bash 加载 Slurm 环境。以下命令在远端取得用户名。
+## 按任务选择一个动作
 
 ```bash
-ssh submit3 'bash -l -s' <<'REMOTE'
-account=$(id -un) || exit 1
-squeue -u "$account"
-REMOTE
+helper="$HOME/.agents/skills/submit3-slurm/scripts/cluster.py"
+python3 -B "$helper" check
 ```
 
-仅当命令成功且没有作业行时，才能报告当前未列出作业。若找不到 `squeue`，按站点文档核对登录环境。提交、修改和取消作业都须有对应的用户授权，操作前核对目标与资源。
+将最后的 `check` 换成所需动作。脚本会自行检查连接，无需逐条执行以下动作。
 
-通过 `sbatch` 提交的作业无需保持交互终端。若用户需要可恢复的交互会话，先用 `ssh submit3 'screen -ls'` 查看会话。确认名称后，用 `ssh -tt submit3 'screen -r TASK_NAME'` 恢复已分离的目标会话，或用 `ssh -tt submit3 'screen -S TASK_NAME'` 创建新的任务会话。将 `TASK_NAME` 换成简短、唯一的字母数字或连字符名称。不要强制接管已附着的会话。用 `Ctrl-A` 再按 `D` 分离并保留工作。
+- `status` 只看本机主连接。返回 0 表示存在，1 表示不存在，2 表示检查失败。
+- `check` 连接并核对节点、账号和可见登录记录。只要求测试连接时，到这里结束。
+- `queue` 用远端登录 Bash 查询本人 Slurm 作业。命令成功且没有作业行才表示当前未列出作业。若找不到 `squeue`，先检查登录环境。
+- `run 'COMMAND'` 执行授权的远端命令。使用本地单引号保护远端变量，合并相关的短查询。提交、修改和取消作业须有对应授权，先核对目标和资源。
+- `scp-put LOCAL /remote/file`、`scp-get /remote/file LOCAL`、`rsync-put LOCAL /remote/dir/`、`rsync-get /remote/dir/ LOCAL` 按源、目标顺序传参。核对覆盖范围、目录尾部斜杠及授权。远端路径须为简单绝对路径。
+- 交互任务先用 `screen-list` 检查。只在交互终端中用 `screen-new NAME` 新建任务，或用 `screen-resume PID.NAME` 恢复指定的已分离会话。用 Ctrl-A 再按 D 分离，等脚本返回后核对登录变化。禁止抢占已附着会话。已提交的 Slurm 作业无需保留 SSH 终端。
 
-## 断开
+## 登录与退出
 
-默认保留共享主连接。`ssh -O check submit3` 只能检查主连接状态，不能证明没有其他客户端。仅在用户明确要求完全断开、确认没有其他任务依赖它后，执行 `ssh -O exit submit3`，再用 `ssh -O check submit3` 确认主连接已关闭。不要因此终止远端作业或其他会话。
+- 由脚本加锁创建或复用主连接。新建主连接在没有活动客户端 15 分钟后退出。现有主连接沿用原策略。普通操作使用无终端通道，主连接意外失效时直接报错，避免另开登录。
+- 每次远端操作前后通过同一主连接核对本人的 `who` 记录。两次采样都在认证之后。看到变化或无法核实时，检查本任务的终端和 screen 状态，说明未确认的部分。不得由此推断集群剩余名额，也不要杀掉其他会话。
+- 遇到本机套接字或沙箱权限错误，按需申请本次所需权限。区分网络、主机密钥、认证和调度器错误。保留严格主机密钥校验。若执行结果未知或事后检查失败，先查明状态，避免重复提交。
+- 用户明确要求完全断开且确认外部客户端不再依赖主连接时，执行 `disconnect --confirm-unused`，再用 `status` 核验。脚本会拒绝断开其他使用本工具的活动任务。不要为清理登录而取消作业或删除已分离的 screen。

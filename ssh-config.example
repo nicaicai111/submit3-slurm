@@ -11,5 +11,7 @@ Host submit3
     ConnectTimeout 12
     ServerAliveInterval 60
     ServerAliveCountMax 3
+    # The helper creates a master under a lock and sets its idle timeout to 15m.
     ControlMaster no
+    ControlPersist 15m
     ControlPath ~/.ssh/submit3-%C
